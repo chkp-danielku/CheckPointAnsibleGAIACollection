@@ -35,6 +35,14 @@ options:
         the Management Server to a target gateway.
     vars:
       - name: ansible_checkpoint_mgmt_proxy_enabled
+  api_key:
+    type: str
+    description:
+      - Management API key used to log in to the Management Server.
+      - Only used when I(mgmt_proxy_enabled=true). Takes precedence over
+        username/password when set.
+    vars:
+      - name: ansible_checkpoint_api_key
 """
 
 import json
@@ -57,19 +65,30 @@ class HttpApi(HttpApiBase):
         self.connection = connection
 
     def login(self, username, password):
-        payload = {}
-        url = '/gaia_api/login'
-        if username and password:
-            payload = {'user': username, 'password': password}
-        else:
-            raise AnsibleConnectionFailure('Username and password are required for login')
-        if self.get_option('mgmt_proxy_enabled') is True:
+        if self.get_option('mgmt_proxy_enabled'):
             url = '/web_api/login'
+            api_key = self.get_option('api_key')
+            if api_key:
+                payload = {'api-key': api_key}
+            elif username and password:
+                payload = {'user': username, 'password': password}
+            else:
+                raise AnsibleConnectionFailure(
+                    'API key or username/password are required for Management API login')
+            domain = self.get_option('domain')
+            if domain:
+                payload['domain'] = domain
+        else:
+            url = '/gaia_api/login'
+            if username and password:
+                payload = {'user': username, 'password': password}
+            else:
+                raise AnsibleConnectionFailure('Username and password are required for Gaia API login')
         response, response_data = self.send_request(url, payload)
 
         try:
             self.connection._auth = {'X-chkp-sid': response_data['sid']}
-        except KeyError:
+        except (KeyError, TypeError):
             raise ConnectionError(
                 'Server returned response without token info during connection authentication: %s' % response_data)
 

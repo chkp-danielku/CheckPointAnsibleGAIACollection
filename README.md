@@ -298,6 +298,18 @@ ansible_password=%CHECK_POINT_MANAGEMENT_PASSWORD%
 ansible_network_os=check_point.gaia.checkpoint
 ansible_checkpoint_mgmt_proxy_enabled=true
 ```
+   On a Multi-Domain Server, also set the domain that contains the target gateway, so that the
+   login session is opened in that domain:
+```
+ansible_checkpoint_domain=%DOMAIN_NAME%
+```
+   To log in with a Management API key instead of a user name and password, replace
+   `ansible_user` and `ansible_password` with:
+```
+ansible_checkpoint_api_key=%CHECK_POINT_MANAGEMENT_API_KEY%
+```
+   The API key and the domain are used only in Management Proxy mode. To connect directly to a
+   gateway's Gaia API, use a user name and password.
 2. In the playbook, set the target gateway with `ansible_checkpoint_target`, for a play or under each task:
 ```
 vars:
