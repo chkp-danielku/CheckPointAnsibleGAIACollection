@@ -90,3 +90,24 @@ def test_login_response_without_sid_raises_connection_error():
     connection = FakeConnection(response_body=b'{"code": "err_login_failed"}')
     with pytest.raises(ConnectionError, match='without token info'):
         login({'mgmt_proxy_enabled': True}, connection=connection)
+
+
+def send_request(options, response_body):
+    connection = FakeConnection(response_body=response_body)
+    plugin = httpapi_loader.get('check_point.gaia.checkpoint', connection)
+    plugin.set_options(direct=options)
+    return connection, plugin.send_request('/gaia_api/v1.8/show-banner', {'name': 'x'})
+
+
+def test_proxy_send_request_unwraps_gaia_api_reply():
+    body = b'{"command-name": "v1.8/show-banner", "response-message": {"enabled": true}}'
+    connection, result = send_request({'mgmt_proxy_enabled': True, 'cptarget': 'gw1'}, body)
+    assert connection.requests == [('/web_api/gaia-api/v1.8/show-banner', {'name': 'x', 'target': 'gw1'})]
+    assert result == (200, {'enabled': True})
+
+
+def test_direct_send_request_returns_reply_unchanged():
+    body = b'{"response-message": {"enabled": true}}'
+    connection, result = send_request({'mgmt_proxy_enabled': False, 'cptarget': 'gw1'}, body)
+    assert connection.requests == [('/gaia_api/v1.8/show-banner', {'name': 'x'})]
+    assert result == (200, {'response-message': {'enabled': True}})

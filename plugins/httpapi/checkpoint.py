@@ -104,24 +104,37 @@ class HttpApi(HttpApiBase):
     def send_request(self, path, body_params):
         # we only replace gaia_ip/ with web_api/gaia-api/ if target is set and path contains for gaia_ip/
         cp_api_target = self.get_option('cptarget')
+        proxied = False
         if 'gaia_api/' in path:  # Avoid login/logut requests in case of web_api
             if self.get_option('mgmt_proxy_enabled') is True:
                 if cp_api_target is not None:
                     body_params['target'] = cp_api_target
                 path = path.replace("gaia_api/", "web_api/gaia-api/")
+                proxied = True
         data = json.dumps(body_params) if body_params else '{}'
 
         try:
             self._display_request()
             response, response_data = self.connection.send(path, data, method='POST', headers=BASE_HEADERS)
             value = self._get_response_value(response_data)
+            result = self._response_to_json(value)
+            if proxied:
+                result = self._unwrap_proxy_response(result)
 
-            return response.getcode(), self._response_to_json(value)
+            return response.getcode(), result
         except AnsibleConnectionFailure as e:
             return 404, e.message
         except HTTPError as e:
             error = json.loads(e.read())
             return e.code, error
+
+    @staticmethod
+    def _unwrap_proxy_response(result):
+        # The Management API proxy wraps the gateway's Gaia API reply as
+        # {"command-name": ..., "response-message": <reply>}; errors are not wrapped.
+        if isinstance(result, dict) and 'response-message' in result:
+            return result['response-message']
+        return result
 
     def _display_request(self):
         self.connection.queue_message('vvvv', 'Web Services: %s %s' % ('POST', self.connection._url))
